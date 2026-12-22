@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useGSAP } from "@gsap/react";
 import { gsap, registerGSAP } from "@/lib/Gsap";
@@ -8,7 +8,9 @@ import {
   consumePageTransition,
   markPageTransition,
 } from "@/lib/pageTransition";
+import { loadPlayer } from "@/lib/playerStorage";
 import NatureSound from "@/components/features/NatureSound";
+import HomeBackdrop from "@/components/features/home/HomeBackdrop";
 import Container from "@/components/layout/Container";
 import Flex from "@/components/layout/Flex";
 import Section from "@/components/layout/Section";
@@ -22,43 +24,17 @@ export default function Home() {
   const titleRef = useRef<HTMLDivElement>(null);
   const ctaRef = useRef<HTMLElement>(null);
   const veilRef = useRef<HTMLDivElement>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
   const leavingRef = useRef(false);
   const [mute, setMute] = useState<boolean>(true);
-  const [volume, setVolume] = useState<number>(0.5);
   const [leaving, setLeaving] = useState(false);
-  const [fromPlayer, setFromPlayer] = useState<boolean | null>(null);
-
-  useLayoutEffect(() => {
-    const handoff = consumePageTransition("home");
-    setFromPlayer(handoff);
-    if (handoff) {
-      gsap.set(veilRef.current, { autoAlpha: 1 });
-      gsap.set(contentRef.current, { opacity: 1 });
-      gsap.set([titleRef.current, ctaRef.current], { opacity: 0 });
-    }
-  }, []);
+  const fromPlayerRef = useRef<boolean | null>(null);
 
   useEffect(() => {
     router.prefetch("/MusicStreamer");
   }, [router]);
 
-  const unMute = () => {
-    if (mute) {
-      setMute(false);
-      if (volume === 0) setVolume(0.5);
-      return;
-    }
-    setMute(true);
-  };
-
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    video.muted = mute;
-    video.volume = volume;
-    void video.play().catch(() => {});
-  }, [mute, volume]);
+  const unMute = () => setMute((muted) => !muted);
 
   const openHomepageTab = () => {
     if (leavingRef.current) return;
@@ -68,7 +44,11 @@ export default function Home() {
 
   useGSAP(
     () => {
-      if (fromPlayer === null) return;
+      // Read the one-shot handoff flag once, even when effects run twice.
+      if (fromPlayerRef.current === null) {
+        fromPlayerRef.current = consumePageTransition("home");
+      }
+      const fromPlayer = fromPlayerRef.current;
 
       const mm = gsap.matchMedia();
 
@@ -80,7 +60,7 @@ export default function Home() {
           scale: 1,
           filter: "none",
         });
-        gsap.set(videoRef.current, { scale: 1 });
+        gsap.set(backdropRef.current, { scale: 1 });
       });
 
       mm.add("(prefers-reduced-motion: no-preference)", () => {
@@ -92,11 +72,11 @@ export default function Home() {
             y: 20,
             filter: "blur(8px)",
           });
-          gsap.set(videoRef.current, { scale: 1.04 });
+          gsap.set(backdropRef.current, { scale: 1.04 });
 
           const reveal = gsap.timeline({ defaults: { ease: "power2.out" } });
           reveal.to(veilRef.current, { autoAlpha: 0, duration: 0.7 }, 0);
-          reveal.to(videoRef.current, { scale: 1, duration: 1.2 }, 0);
+          reveal.to(backdropRef.current, { scale: 1, duration: 1.2 }, 0);
           reveal.to(
             titleRef.current,
             { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.8 },
@@ -114,7 +94,7 @@ export default function Home() {
         const intro = gsap.timeline({ defaults: { ease: "power3.out" } });
 
         intro.fromTo(
-          videoRef.current,
+          backdropRef.current,
           { scale: 1.12 },
           { scale: 1, duration: 2.4, ease: "power2.out" },
           0
@@ -139,7 +119,7 @@ export default function Home() {
         );
       });
     },
-    { dependencies: [fromPlayer], scope: containerRef }
+    { scope: containerRef }
   );
 
   useGSAP(
@@ -177,12 +157,31 @@ export default function Home() {
           },
           0
         );
+        // Settle the backdrop into exactly what the player opens on: this
+        // station's blurred artwork at rest, dimmed by the saved brightness.
+        // The page then changes under an unchanged picture instead of a veil.
         leave.to(
-          videoRef.current,
-          { scale: 1.08, duration: 0.7, ease: "power2.in" },
+          ".home-eq-bar",
+          {
+            scaleY: 0,
+            duration: 0.45,
+            ease: "power2.in",
+            stagger: { each: 0.006, from: "center" },
+            overwrite: true,
+          },
           0
         );
-        leave.to(veilRef.current, { autoAlpha: 1, duration: 0.55 }, 0.15);
+        leave.to(".home-glow", { autoAlpha: 0, duration: 0.6, overwrite: true }, 0);
+        leave.to(
+          [backdropRef.current, ".home-drift"],
+          { scale: 1, xPercent: 0, yPercent: 0, duration: 0.7, overwrite: true },
+          0
+        );
+        leave.to(
+          ".home-dim",
+          { opacity: loadPlayer().brightness, duration: 0.6 },
+          0.1
+        );
       });
     },
     { dependencies: [leaving, router], scope: containerRef }
@@ -198,19 +197,9 @@ export default function Home() {
         position="absolute"
         className="top-0"
       >
-        <video
-          ref={videoRef}
-          className="h-full w-full origin-center object-cover will-change-transform"
-          src="/video/home-background.mp4"
-          autoPlay
-          loop
-          playsInline
-          muted={mute}
-          preload="auto"
-        />
+        <HomeBackdrop ref={backdropRef} lively={!mute} />
       </Container>
       <NatureSound volume={0.4} mute={mute} play={true} url="Q48Fry14PDM" />
-      <div className="h-full w-full overflow-hidden absolute top-0 bg-black opacity-30"></div>
       <Container
         width="screen"
         height="screen"

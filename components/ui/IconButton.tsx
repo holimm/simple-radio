@@ -1,35 +1,25 @@
 "use client";
 
-type IconButtonSize = "sm" | "lg";
+import clsx from "clsx";
 
-type IconButtonProps = {
+type IconButtonProps = Omit<
+  React.ComponentPropsWithoutRef<"button">,
+  "type" | "aria-label"
+> & {
   src: string;
   alt: string;
-  onClick?: () => void;
-  size?: IconButtonSize;
-  className?: string;
 };
 
-const buttonClassName: Record<IconButtonSize, string> = {
-  sm: "player-icon-button",
-  lg: "player-icon-button player-icon-button-lg",
-};
-
-const IconButton = ({
-  src,
-  alt,
-  onClick,
-  size = "sm",
-  className,
-}: IconButtonProps) => {
+const IconButton = ({ src, alt, className, children, ...props }: IconButtonProps) => {
   return (
     <button
       type="button"
-      onClick={onClick}
       aria-label={alt}
-      className={className ? `${buttonClassName[size]} ${className}` : buttonClassName[size]}
+      className={clsx("player-icon-button", className)}
+      {...props}
     >
       <img src={src} alt="" />
+      {children}
     </button>
   );
 };

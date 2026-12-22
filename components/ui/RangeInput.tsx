@@ -21,10 +21,13 @@ const RangeInput = ({
   labelledBy,
   onChange,
 }: RangeInputProps) => {
+  const fill = max > min ? ((value - min) / (max - min)) * 100 : 0;
+
   return (
     <input
       type="range"
       className="range-input"
+      style={{ "--fill": `${fill}%` } as React.CSSProperties}
       min={min}
       max={max}
       step={step}
